@@ -243,14 +243,37 @@ function UserMatrix({ data }: { data: Overview }) {
   );
 }
 
+/** One row of the group matrix: an IdP group or a local group, with the apps granted to it. */
+type GroupRow = { key: string; name: string; id: string; extra?: string; granted: Set<string> };
+
+function groupRows(data: Overview): GroupRow[] {
+  const idpRows = data.groups.map((g) => ({
+    key: `group:${g.group_id}`,
+    name: g.name,
+    id: `${g.provider}:${g.external_id}`,
+    granted: new Set(data.group_grants[g.group_id] ?? []),
+  }));
+  // Local groups get a `local:` prefix so they never read as an IdP identifier.
+  const localRows = data.local_groups.map((g) => ({
+    key: `local_group:${g.local_group_id}`,
+    name: g.name,
+    id: `local:${g.local_group_id}`,
+    extra: g.member_count === 1 ? '1 member' : `${g.member_count} members`,
+    granted: new Set(data.local_group_grants[g.local_group_id] ?? []),
+  }));
+  return [...idpRows, ...localRows];
+}
+
 function GroupMatrix({ data }: { data: Overview }) {
+  const rows = groupRows(data);
   return (
     <Card bordered padding="none">
-      <Card.Header divider>
+      <Card.Header divider layout="stack">
         <Card.Title as="h2">Group grants</Card.Title>
+        <Muted>IdP groups and local groups, with the apps each is granted.</Muted>
       </Card.Header>
       <Card.Content>
-        {data.groups.length === 0 ? (
+        {rows.length === 0 ? (
           <EmptyState variant="compact">
             <EmptyState.Title>No groups.</EmptyState.Title>
           </EmptyState>
@@ -265,27 +288,28 @@ function GroupMatrix({ data }: { data: Overview }) {
               </Table.Row>
             </Table.Header>
             <Table.Body>
-              {data.groups.map((g) => {
-                const granted = new Set(data.group_grants[g.group_id] ?? []);
-                return (
-                  <Table.Row key={g.group_id}>
-                    <Table.Cell>
-                      <NameWithId name={g.name} id={`${g.provider}:${g.external_id}`} />
+              {rows.map((row) => (
+                <Table.Row key={row.key}>
+                  <Table.Cell>
+                    <NameWithId
+                      name={row.name}
+                      id={row.id}
+                      extra={row.extra ? <span className="tw:text-muted-foreground">{row.extra}</span> : undefined}
+                    />
+                  </Table.Cell>
+                  {data.apps.map((a) => (
+                    <Table.Cell key={a.app_id}>
+                      {row.granted.has(a.app_id) ? (
+                        <GrantedBadge />
+                      ) : (
+                        <span className="tw:text-muted-foreground" aria-label="not granted">
+                          ·
+                        </span>
+                      )}
                     </Table.Cell>
-                    {data.apps.map((a) => (
-                      <Table.Cell key={a.app_id}>
-                        {granted.has(a.app_id) ? (
-                          <GrantedBadge />
-                        ) : (
-                          <span className="tw:text-muted-foreground" aria-label="not granted">
-                            ·
-                          </span>
-                        )}
-                      </Table.Cell>
-                    ))}
-                  </Table.Row>
-                );
-              })}
+                  ))}
+                </Table.Row>
+              ))}
             </Table.Body>
           </Table>
         )}

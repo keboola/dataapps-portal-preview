@@ -105,6 +105,9 @@ export const overviewSchema = z.object({
   groups: z.array(groupSchema),
   user_matrix: z.record(z.string(), z.record(z.string(), decisionSchema)),
   group_grants: z.record(z.string(), z.array(z.string())),
+  // Absent from a backend that predates local groups.
+  local_groups: z.array(localGroupSchema).default([]),
+  local_group_grants: z.record(z.string(), z.array(z.string())).default({}),
 });
 export type Overview = z.infer<typeof overviewSchema>;
 
