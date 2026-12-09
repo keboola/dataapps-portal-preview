@@ -1,7 +1,7 @@
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import { OVERVIEW, APP_HR, APP_SALES } from '../test/fixtures';
+import { OVERVIEW, APP_HR, APP_SALES, LOCAL_GROUP_SALES } from '../test/fixtures';
 import { mockFetch, renderApp, SESSION } from '../test/utils';
 
 describe('OverviewPage', () => {
@@ -16,6 +16,44 @@ describe('OverviewPage', () => {
     expect(within(groupMatrix).getByText('entra:sales-team')).toBeInTheDocument();
     expect(within(groupMatrix).getAllByText('granted')).toHaveLength(1);
     expect(screen.getByText('Attributes')).toBeInTheDocument();
+  });
+
+  it('lists local groups in the group matrix with their grants', async () => {
+    const overview = {
+      ...OVERVIEW,
+      counts: { ...OVERVIEW.counts, local_groups: 1 },
+      local_groups: [LOCAL_GROUP_SALES],
+      local_group_grants: { 'sales-managers': ['hr'] },
+    };
+    mockFetch({ 'GET /api/session': { body: SESSION }, 'GET /api/overview': { body: overview } });
+    renderApp('/');
+    const groupMatrix = await screen.findByRole('table', { name: 'Group grants' });
+    const rows = within(groupMatrix).getAllByRole('row').slice(1);
+    expect(rows).toHaveLength(2);
+    // IdP group first, then the local group with its own prefix and member count.
+    expect(within(rows[0]).getByText('entra:sales-team')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('Sales managers')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('local:sales-managers')).toBeInTheDocument();
+    expect(within(rows[1]).getByText('1 member')).toBeInTheDocument();
+    // Columns follow OVERVIEW.apps order: HR, then Sales.
+    const [, hrCell, salesCell] = within(rows[1]).getAllByRole('cell');
+    expect(within(hrCell).getByText('granted')).toBeInTheDocument();
+    expect(within(salesCell).getByLabelText('not granted')).toBeInTheDocument();
+  });
+
+  it('shows local groups when no IdP groups are stored', async () => {
+    const overview = {
+      ...OVERVIEW,
+      groups: [],
+      group_grants: {},
+      local_groups: [LOCAL_GROUP_SALES],
+      local_group_grants: {},
+    };
+    mockFetch({ 'GET /api/session': { body: SESSION }, 'GET /api/overview': { body: overview } });
+    renderApp('/');
+    const groupMatrix = await screen.findByRole('table', { name: 'Group grants' });
+    expect(within(groupMatrix).getByText('local:sales-managers')).toBeInTheDocument();
+    expect(screen.queryByText('No groups.')).not.toBeInTheDocument();
   });
 
   it('submits the simulator and renders the decision per app', async () => {
